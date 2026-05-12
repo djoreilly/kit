@@ -84,6 +84,8 @@ var (
 	// in runNormalMode to decide whether to apply saved preferences.
 	modelFlagChanged    bool
 	thinkingFlagChanged bool
+
+	readOnlyToolsFlag bool
 )
 
 // kitUIAdapter adapts *kit.Kit to ui.AgentInterface so the CLI setup layer
@@ -280,6 +282,8 @@ func init() {
 		BoolVar(&noExtensionsFlag, "no-extensions", false, "disable all extensions")
 	rootCmd.PersistentFlags().
 		StringSliceVarP(&extensionPaths, "extension", "e", nil, "load additional extension file(s)")
+	rootCmd.PersistentFlags().
+		BoolVar(&readOnlyToolsFlag, "read-only-tools", false, "enable read-only tools only ")
 
 	flags := rootCmd.PersistentFlags()
 	flags.StringVar(&providerURL, "provider-url", "", "base URL for the provider API (applies to OpenAI, Anthropic, Ollama, and Google)")
@@ -330,6 +334,7 @@ func init() {
 	_ = viper.BindPFlag("extension", rootCmd.PersistentFlags().Lookup("extension"))
 	_ = viper.BindPFlag("prompt-template", rootCmd.PersistentFlags().Lookup("prompt-template"))
 	_ = viper.BindPFlag("no-prompt-templates", rootCmd.PersistentFlags().Lookup("no-prompt-templates"))
+	_ = viper.BindPFlag("read-only-tools", rootCmd.PersistentFlags().Lookup("read-only-tools"))
 
 	// Defaults are already set in flag definitions, no need to duplicate in viper
 
@@ -710,6 +715,11 @@ func runNormalMode(ctx context.Context) error {
 		}
 	}
 
+	var tools []kit.Tool
+	if readOnlyToolsFlag || viper.GetBool("read-only-tools") {
+		tools = kit.ReadOnlyTools()
+	}
+
 	// Load MCP configuration.
 	mcpConfig, err := config.LoadAndValidateConfig()
 	if err != nil {
@@ -749,6 +759,7 @@ func runNormalMode(ctx context.Context) error {
 		SessionPath:    sessionPath,
 		AutoCompact:    autoCompactFlag,
 		MCPAuthHandler: authHandler,
+		Tools:          tools,
 		// This callback is called when each MCP server finishes loading.
 		// We use a closure that captures appInstancePtr which is set after
 		// app.New() is called below.
